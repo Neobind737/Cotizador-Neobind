@@ -373,6 +373,9 @@ button {
   <div style="font-size:13px; color:#666; margin-bottom:10px;">Escribí tu código postal y te incluimos el envío en el presupuesto.</div>
   <input type="text" id="cpEnvio" inputmode="numeric" autocomplete="postal-code" maxlength="8" placeholder="Tu código postal (ej: 8332)" style="margin-bottom:10px;">
   <select id="localidadEnvio" style="display:none; width:100%; padding:12px; border-radius:12px; border:1px solid #ddd; font-size:16px; background:#fff; margin-bottom:10px;"></select>
+  <div style="font-size:13px; color:#666; margin:2px 0 6px;">¿No sabés tu código postal? Escribí tu localidad:</div>
+  <input type="text" id="buscarLocalidad" autocomplete="off" placeholder="Tu localidad (ej: Granadero Baigorria)" style="margin-bottom:6px;">
+  <div id="resultadosLoc" style="display:none; max-height:230px; overflow-y:auto; background:#fff; border:1px solid #ddd; border-radius:12px; margin-bottom:10px;"></div>
   <select id="provinciaEnvio" style="display:none; width:100%; padding:12px; border-radius:12px; border:1px solid #ddd; font-size:16px; background:#fff; margin-bottom:10px;">
     <option value="">Elegí tu provincia…</option>
   </select>
@@ -511,7 +514,70 @@ function buscarCP(){
     mostrarMsgEnvio(mensajeExito(destinoEnvio), true);
   };
 }
-document.getElementById("cpEnvio").addEventListener("input", buscarCP);
+// ---- Envío: buscar por nombre de localidad ----
+const ABREV = { gral:"general", cnel:"coronel", pte:"presidente", pto:"puerto", sta:"santa", sto:"santo", gdor:"gobernador", cap:"capital", dr:"doctor", ing:"ingeniero", tte:"teniente" };
+const normTxt = t => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9 ]/g, " ")
+  .split(/\s+/).filter(Boolean).map(w => ABREV[w] || w).join(" ");
+let INDICE_LOC = null;
+function indiceLocalidades(){
+  if(INDICE_LOC) return INDICE_LOC;
+  const caba = "Ciudad Autónoma de Buenos Aires";
+  INDICE_LOC = [{ nom: caba, prov: caba, cp: "", n: normTxt(caba), hay: normTxt(caba + " CABA Capital Federal"), alias: ["caba", "capital federal", "capital", "ciudad de buenos aires", "buenos aires capital"] }];
+  for(const cp in CP_AR){
+    for(const x of CP_AR[cp]){
+      const [nom, idx] = x.split("|");
+      const prov = CP_PROVINCIAS[+idx];
+      if(prov === caba) continue; // CABA entra una sola vez, arriba
+      const n = normTxt(nom);
+      INDICE_LOC.push({ nom, prov, cp, n, hay: n + " " + normTxt(prov), nProv: n + " " + normTxt(prov) });
+    }
+  }
+  return INDICE_LOC;
+}
+function buscarLocalidad(){
+  const caja = document.getElementById("resultadosLoc");
+  destinoEnvio = null;
+  mostrarMsgEnvio("", true);
+  const q = normTxt(document.getElementById("buscarLocalidad").value);
+  caja.style.display = "none"; caja.innerHTML = "";
+  if(q.length < 3) return;
+  if(typeof CP_AR === "undefined"){
+    mostrarProvincias();
+    return mostrarMsgEnvio("No pudimos cargar la lista de localidades. Elegí tu provincia para incluir el envío.", false);
+  }
+  const palabras = q.split(" ");
+  const hallados = indiceLocalidades()
+    .filter(e => palabras.every(p => e.hay.includes(p)))
+    .map(e => ({ e, score: (e.n === q || e.nProv === q || (e.alias && e.alias.includes(q))) ? 0 : e.n.startsWith(q) ? 1 : (" " + e.n).includes(" " + q) ? 2 : 3 }))
+    .sort((a, b) => a.score - b.score || a.e.nom.length - b.e.nom.length)
+    .slice(0, 8);
+  if(!hallados.length){
+    caja.style.display = "block";
+    caja.innerHTML = '<div style="padding:12px 14px; font-size:14px; color:#8a5a00;">No encontramos esa localidad. Probá con tu código postal o elegí tu provincia.</div>';
+    return;
+  }
+  window.__resultadosLoc = hallados.map(h => h.e);
+  caja.innerHTML = hallados.map((h, i) =>
+    `<div role="button" tabindex="0" onclick="elegirLocalidad(${i})" style="padding:12px 14px; font-size:15px; cursor:pointer; border-bottom:1px solid #eee;">${h.e.nom}, <b>${nombreProv(h.e.prov)}</b>${h.e.cp ? ` <span style="color:#888; font-size:12px;">· CP ${h.e.cp}</span>` : ""}</div>`).join("");
+  caja.style.display = "block";
+}
+function elegirLocalidad(i){
+  const e = window.__resultadosLoc[i];
+  destinoEnvio = { provincia: e.prov, localidad: e.cp ? e.nom : "" };
+  document.getElementById("buscarLocalidad").value = e.cp ? `${e.nom}, ${nombreProv(e.prov)}` : e.nom;
+  document.getElementById("resultadosLoc").style.display = "none";
+  document.getElementById("cpEnvio").value = "";
+  document.getElementById("localidadEnvio").style.display = "none";
+  document.getElementById("provinciaEnvio").style.display = "none";
+  mostrarMsgEnvio(mensajeExito(destinoEnvio), true);
+}
+document.getElementById("buscarLocalidad").addEventListener("input", buscarLocalidad);
+
+document.getElementById("cpEnvio").addEventListener("input", () => {
+  document.getElementById("buscarLocalidad").value = "";
+  document.getElementById("resultadosLoc").style.display = "none";
+  buscarCP();
+});
 document.getElementById("linkProvincia").addEventListener("click", e => { e.preventDefault(); mostrarProvincias(); });
 document.getElementById("provinciaEnvio").addEventListener("change", e => {
   const v = e.target.value;
@@ -564,9 +630,11 @@ function calc(){
   if(!(m2 > 0)) return alert("Ingresá m² válidos");
 
   // Si escribió un código postal pero no terminó de elegir su localidad, avisamos en vez de cotizar sin envío en silencio.
-  if(!destinoEnvio && document.getElementById("cpEnvio").value.trim() !== "" &&
-     (document.getElementById("localidadEnvio").style.display !== "none" || document.getElementById("provinciaEnvio").style.display !== "none")){
-    return alert("Elegí tu localidad (o tu provincia) para incluir el envío. Si no lo querés, borrá el código postal.");
+  const pendienteCP = document.getElementById("cpEnvio").value.trim() !== "" &&
+     (document.getElementById("localidadEnvio").style.display !== "none" || document.getElementById("provinciaEnvio").style.display !== "none");
+  const pendienteBusqueda = document.getElementById("buscarLocalidad").value.trim() !== "";
+  if(!destinoEnvio && (pendienteCP || pendienteBusqueda)){
+    return alert("Elegí tu localidad (o tu provincia) de la lista para incluir el envío. Si no lo querés, borrá lo que escribiste.");
   }
   const m2txt = num(m2); // con coma, para mostrar
   const textoPaquetes = porPaquetes ? `${paquetes} ${paquetes === 1 ? "paquete" : "paquetes"}` : "";
