@@ -1,6 +1,6 @@
 // PRECIOS.JS - Fuente unica de precios para todos los cotizadores Neobind
 // Para actualizar un precio: cambia el numero aca y se actualiza en todos.
-// Ultima actualizacion: 29/10/2026 (nuevas tasas de cuotas de Mercado Pago)
+// Ultima actualizacion: 16/12/2026 (envio a domicilio por provincia)
 
 const PRECIOS = {
 financiero: {
@@ -44,6 +44,43 @@ cotizacionGsPorArs: 3.7646,
 recargo: 0.30,
 // Se redondea al multiplo de este numero (1000 = al millar de guaranies)
 redondeo: 1000
+},
+// Envio a domicilio (Andreani) a todo el pais. Se ofrece en el cotizador oficial.
+envio: {
+// Con materiales (pallet completo): 1 pallet alcanza para 130 m2. Mas m2 = mas pallets.
+m2PorPallet: 130,
+// Precio POR PALLET segun la zona de la provincia (ver "provincias" mas abajo).
+precioPalletPorZona: { centro: 165000, sur: 195000, norte: 195000 },
+// Solo venecitas: se envian en bultos de 20 m2 y cada bulto cuesta lo mismo a cualquier punto del pais.
+m2PorBulto: 20,
+precioBulto: 30000,
+// Zona de cada provincia. Para cambiar una provincia de zona, cambiar la palabra de la derecha.
+provincias: {
+"Buenos Aires (GBA y provincia)": "centro",
+"Catamarca": "norte",
+"Chaco": "norte",
+"Chubut": "sur",
+"Ciudad Autónoma de Buenos Aires": "centro",
+"Córdoba": "centro",
+"Corrientes": "norte",
+"Entre Ríos": "centro",
+"Formosa": "norte",
+"Jujuy": "norte",
+"La Pampa": "sur",
+"La Rioja": "norte",
+"Mendoza": "sur",
+"Misiones": "norte",
+"Neuquén": "sur",
+"Río Negro": "sur",
+"Salta": "norte",
+"San Juan": "sur",
+"San Luis": "sur",
+"Santa Cruz": "sur",
+"Santa Fe": "centro",
+"Santiago del Estero": "norte",
+"Tierra del Fuego": "sur",
+"Tucumán": "norte"
+}
 }
 };
 
@@ -56,4 +93,18 @@ return Math.round(base * (1 + recargo) / 50) * 50;
 function precioGs(precioArs) {
 const r = PRECIOS.paraguay.redondeo;
 return Math.round(precioArs * PRECIOS.paraguay.cotizacionGsPorArs * (1 + PRECIOS.paraguay.recargo) / r) * r;
+}
+
+// Calcula el envio a domicilio. Devuelve null si no hay provincia valida.
+// Solo venecitas -> bultos de 20 m2. Con materiales -> pallets de 130 m2.
+function calcularEnvio(provincia, m2, soloVenecitas) {
+const e = PRECIOS.envio;
+const zona = e.provincias[provincia];
+if (!zona || !(m2 > 0)) return null;
+if (soloVenecitas) {
+const cantidad = Math.ceil(m2 / e.m2PorBulto);
+return { tipo: "bulto", cantidad: cantidad, monto: cantidad * e.precioBulto, zona: zona };
+}
+const cantidad = Math.ceil(m2 / e.m2PorPallet);
+return { tipo: "pallet", cantidad: cantidad, monto: cantidad * e.precioPalletPorZona[zona], zona: zona };
 }

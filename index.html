@@ -39,6 +39,7 @@ h2 { text-align:center; font-size:24px; margin-bottom:5px; font-weight:600; }
 }
 
 input {
+  box-sizing:border-box;
   width:100%;
   padding:14px;
   border-radius:12px;
@@ -367,6 +368,18 @@ button {
   Cotizar bultos y no pallet (cambia el texto del envío)
 </label>
 
+<div style="background:#eef8fa; border:1px solid #bfe3e8; border-radius:12px; padding:14px; margin:12px 0;">
+  <div style="font-weight:600; font-size:14px; margin-bottom:4px;">🚚 Envío a domicilio a todo el país</div>
+  <div style="font-size:13px; color:#666; margin-bottom:10px;">Escribí tu código postal y te incluimos el envío en el presupuesto.</div>
+  <input type="text" id="cpEnvio" inputmode="numeric" autocomplete="postal-code" maxlength="8" placeholder="Tu código postal (ej: 8332)" style="margin-bottom:10px;">
+  <select id="localidadEnvio" style="display:none; width:100%; padding:12px; border-radius:12px; border:1px solid #ddd; font-size:16px; background:#fff; margin-bottom:10px;"></select>
+  <select id="provinciaEnvio" style="display:none; width:100%; padding:12px; border-radius:12px; border:1px solid #ddd; font-size:16px; background:#fff; margin-bottom:10px;">
+    <option value="">Elegí tu provincia…</option>
+  </select>
+  <div id="msgEnvio" style="display:none; font-size:14px; line-height:1.4; margin-bottom:6px;"></div>
+  <a href="#" id="linkProvincia" style="font-size:13px; color:#0f6e7a;">No sé mi código postal, prefiero elegir mi provincia</a>
+</div>
+
 <div id="panelAdmin" style="display:none; background:#fff7e6; border:1px solid #f0c36d; border-radius:12px; padding:14px; margin:12px 0;">
   <label style="display:flex; align-items:center; gap:8px; font-size:14px; margin-bottom:8px; cursor:pointer;">
     <input type="checkbox" id="incluirEnvio" style="width:auto;">
@@ -401,6 +414,7 @@ button {
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="precios.js"></script>
+<script src="cp-ar.js" defer></script>
 
 <script>
 // Dónde están las fotos y el logo (mismo repo).
@@ -433,6 +447,78 @@ if(new URLSearchParams(window.location.search).get("admin") === "1"){
   document.getElementById("panelAdmin").style.display = "block";
   document.getElementById("panelBultos").style.display = "flex";
 }
+
+// ---- Envío: código postal -> localidad -> provincia ----
+let destinoEnvio = null; // { provincia: clave de PRECIOS.envio.provincias, localidad: texto o "" }
+const nombreProv = k => k.replace(/ \(.*\)$/, "");
+const textoDestino = d => d.localidad ? `${d.localidad}, ${nombreProv(d.provincia)}` : nombreProv(d.provincia);
+
+Object.keys(PRECIOS.envio.provincias).forEach(nombre => {
+  const o = document.createElement("option");
+  o.value = nombre; o.textContent = nombreProv(nombre);
+  document.getElementById("provinciaEnvio").appendChild(o);
+});
+
+function mostrarMsgEnvio(html, ok){
+  const m = document.getElementById("msgEnvio");
+  m.style.display = html ? "block" : "none";
+  m.style.color = ok ? "#0a6b3d" : "#8a5a00";
+  m.innerHTML = html;
+}
+function mensajeExito(d){
+  return `✅ <b>¡Genial! Podemos enviarte todo a tu domicilio en ${textoDestino(d)}.</b><br><span style="font-size:12px; color:#666;">Si tu zona no tiene reparto a domicilio, te avisamos.</span>`;
+}
+function mostrarProvincias(){
+  document.getElementById("provinciaEnvio").style.display = "block";
+  document.getElementById("linkProvincia").style.display = "none";
+}
+
+function buscarCP(){
+  const selLoc = document.getElementById("localidadEnvio");
+  destinoEnvio = null;
+  selLoc.style.display = "none"; selLoc.innerHTML = "";
+  document.getElementById("provinciaEnvio").value = "";
+  mostrarMsgEnvio("", true);
+  const m = document.getElementById("cpEnvio").value.match(/\d{4}/);
+  if(!m){
+    if(document.getElementById("cpEnvio").value.trim() === "") document.getElementById("provinciaEnvio").style.display = "none", document.getElementById("linkProvincia").style.display = "inline";
+    return;
+  }
+  if(typeof CP_AR === "undefined"){
+    mostrarProvincias();
+    return mostrarMsgEnvio("No pudimos cargar la lista de códigos postales. Elegí tu provincia para incluir el envío.", false);
+  }
+  const lista = CP_AR[m[0]];
+  if(!lista){
+    mostrarProvincias();
+    return mostrarMsgEnvio("No encontramos ese código postal. Elegí tu provincia para incluir el envío.", false);
+  }
+  document.getElementById("provinciaEnvio").style.display = "none";
+  const items = lista.map(x => { const [nom, idx] = x.split("|"); return { nom, prov: CP_PROVINCIAS[+idx] }; });
+  if(items.length === 1){
+    destinoEnvio = { provincia: items[0].prov, localidad: items[0].nom === "Ciudad Autónoma de Buenos Aires" ? "" : items[0].nom };
+    return mostrarMsgEnvio(mensajeExito(destinoEnvio), true);
+  }
+  selLoc.innerHTML = '<option value="">Elegí tu localidad…</option>' +
+    items.map((it, i) => `<option value="${i}">${it.nom}, ${nombreProv(it.prov)}</option>`).join("") +
+    `<option value="otra">Mi localidad no figura (${nombreProv(items[0].prov)})</option>`;
+  selLoc.style.display = "block";
+  selLoc.onchange = () => {
+    if(selLoc.value === ""){ destinoEnvio = null; return mostrarMsgEnvio("", true); }
+    destinoEnvio = selLoc.value === "otra"
+      ? { provincia: items[0].prov, localidad: "" }
+      : { provincia: items[+selLoc.value].prov, localidad: items[+selLoc.value].nom };
+    mostrarMsgEnvio(mensajeExito(destinoEnvio), true);
+  };
+}
+document.getElementById("cpEnvio").addEventListener("input", buscarCP);
+document.getElementById("linkProvincia").addEventListener("click", e => { e.preventDefault(); mostrarProvincias(); });
+document.getElementById("provinciaEnvio").addEventListener("change", e => {
+  const v = e.target.value;
+  document.getElementById("localidadEnvio").style.display = "none";
+  destinoEnvio = v ? { provincia: v, localidad: "" } : null;
+  mostrarMsgEnvio(destinoEnvio ? mensajeExito(destinoEnvio) : "", true);
+});
 
 const M2_POR_PAQUETE = 2.83; // m² que trae cada paquete de venecitas
 
@@ -476,15 +562,36 @@ function calc(){
   const paquetes = porPaquetes ? Math.ceil(entrada) : 0;
   const m2 = Math.round((porPaquetes ? paquetes*M2_POR_PAQUETE : entrada)*100)/100;
   if(!(m2 > 0)) return alert("Ingresá m² válidos");
+
+  // Si escribió un código postal pero no terminó de elegir su localidad, avisamos en vez de cotizar sin envío en silencio.
+  if(!destinoEnvio && document.getElementById("cpEnvio").value.trim() !== "" &&
+     (document.getElementById("localidadEnvio").style.display !== "none" || document.getElementById("provinciaEnvio").style.display !== "none")){
+    return alert("Elegí tu localidad (o tu provincia) para incluir el envío. Si no lo querés, borrá el código postal.");
+  }
   const m2txt = num(m2); // con coma, para mostrar
   const textoPaquetes = porPaquetes ? `${paquetes} ${paquetes === 1 ? "paquete" : "paquetes"}` : "";
 
   const soloVenecitas = document.getElementById("soloVenecitas").checked;
-  const enBultos = document.getElementById("envioBultos").checked;
+  const enBultosAdmin = document.getElementById("envioBultos").checked;
 
-  const montoEnvio = parseFloat(document.getElementById("montoEnvio").value) || 0;
-  const incluirEnvio = document.getElementById("incluirEnvio").checked && montoEnvio > 0;
+  // Envío: si el panel admin carga un monto manual, manda ese. Si no, se calcula por la provincia elegida.
+  const montoManual = parseFloat(document.getElementById("montoEnvio").value) || 0;
+  const envioManual = document.getElementById("incluirEnvio").checked && montoManual > 0;
+  const provincia = destinoEnvio ? destinoEnvio.provincia : "";
+  const destinoTexto = destinoEnvio ? textoDestino(destinoEnvio) : "";
+  const envioAuto = envioManual ? null : calcularEnvio(provincia, m2, soloVenecitas);
+  const incluirEnvio = envioManual || !!envioAuto;
+  const montoEnvio = envioManual ? montoManual : (envioAuto ? envioAuto.monto : 0);
   const envioT = incluirEnvio ? montoEnvio : 0;
+  const enBultos = envioManual ? enBultosAdmin : (envioAuto ? envioAuto.tipo === "bulto" : false);
+  let textoEnvio = "";
+  if(envioManual){
+    textoEnvio = enBultos ? "Envío de los bultos a tu domicilio o a la agencia de expreso más cercana" : "Envío del pallet a tu domicilio";
+  } else if(envioAuto){
+    const n = envioAuto.cantidad;
+    const que = envioAuto.tipo === "bulto" ? (n === 1 ? "del bulto" : `de los ${n} bultos`) : (n === 1 ? "del pallet" : `de los ${n} pallets`);
+    textoEnvio = `Envío ${que} a tu domicilio · ${destinoTexto}`;
+  }
 
   const tipoDescuento = document.getElementById("tipoDescuento").value;
   const valorDescuentoInput = parseFloat(document.getElementById("valorDescuento").value) || 0;
@@ -590,7 +697,7 @@ function calc(){
     filas.push([bolsas(cem), `Adhesivo Cemenpox <span class="f-gris">· 25 kg</span>`, false]);
     filas.push([bolsas(jun), `Cemento blanco para juntas <span class="f-gris">· 25 kg</span>`, false]);
   }
-  if(incluirEnvio) filas.push(["Incluido", enBultos ? "Envío de los bultos a tu domicilio o a la agencia de expreso más cercana" : "Envío del pallet a tu domicilio", true]);
+  if(incluirEnvio) filas.push(["Incluido", textoEnvio, true]);
 
   const tonos = color ? color.tonos : TONOS_TODOS;
   const semilla = colorKey ? (ORDEN_COLORES.indexOf(colorKey)+1)*7 : 13;
@@ -670,7 +777,7 @@ function calc(){
     lineasIncluye.push(`• ${bolsas(cem)} de adhesivo Cemenpox (25 kg)`);
     lineasIncluye.push(`• ${bolsas(jun)} de cemento blanco para juntas (25 kg)`);
   }
-  if(incluirEnvio) lineasIncluye.push(enBultos ? "• Envío de los bultos a tu domicilio o a la agencia de expreso más cercana" : "• Envío del pallet a tu domicilio");
+  if(incluirEnvio) lineasIncluye.push(`• ${textoEnvio}`);
 
   whatsappText =
 `*Presupuesto Neobind*
@@ -706,7 +813,7 @@ neobind.com/cotizador`;
   document.getElementById("downloadImg").onclick = descargarImagen;
 
   document.getElementById("wa").onclick = ()=>{
-    const msg = `Hola! Quiero avanzar con ${m2txt} m²${color ? ` en color ${color.nombre}` : ""}`;
+    const msg = `Hola! Quiero avanzar con ${m2txt} m²${color ? ` en color ${color.nombre}` : ""}${envioAuto ? ` con envío a ${destinoTexto}` : ""}`;
     const url = color
       ? `https://wa.me/p/${color.productId}/${WHATSAPP}?text=${encodeURIComponent(msg)}`
       : `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
