@@ -306,7 +306,12 @@ button {
 <h2>Cotizá tu pileta</h2>
 <div class="subtitle">Venecitas Neobind</div>
 
-<input type="number" id="m2Input" placeholder="Ingresá los m² (ej: 55)" />
+<label style="display:flex; align-items:center; gap:8px; font-size:14px; margin:0 0 10px; cursor:pointer;">
+  <input type="checkbox" id="porPaquetes" style="width:auto;" onchange="cambiarModoEntrada()">
+  Cotizar por paquetes (cada paquete = 2,83 m²)
+</label>
+
+<input type="text" inputmode="decimal" autocomplete="off" id="m2Input" placeholder="Ingresá los m² (ej: 55 o 8,49)" />
 
 <div class="colors">
 
@@ -355,6 +360,11 @@ button {
 <label style="display:flex; align-items:center; gap:8px; font-size:14px; margin:12px 0; cursor:pointer;">
   <input type="checkbox" id="soloVenecitas" style="width:auto;">
   Cotizar solo Venecitas (sin materiales de instalación)
+</label>
+
+<label style="display:flex; align-items:center; gap:8px; font-size:14px; margin:12px 0; cursor:pointer;">
+  <input type="checkbox" id="envioBultos" style="width:auto;">
+  Cotizar bultos y no pallet (cambia el texto del envío)
 </label>
 
 <div id="panelAdmin" style="display:none; background:#fff7e6; border:1px solid #f0c36d; border-radius:12px; padding:14px; margin:12px 0;">
@@ -423,6 +433,18 @@ if(new URLSearchParams(window.location.search).get("admin") === "1"){
   document.getElementById("panelAdmin").style.display = "block";
 }
 
+const M2_POR_PAQUETE = 2.83; // m² que trae cada paquete de venecitas
+
+// Acepta "8,49" y "8.49"
+function leerNumero(v){ return parseFloat(String(v).trim().replace(",", ".")); }
+
+function cambiarModoEntrada(){
+  const porPaq = document.getElementById("porPaquetes").checked;
+  const inp = document.getElementById("m2Input");
+  inp.placeholder = porPaq ? "Ingresá la cantidad de paquetes (ej: 3)" : "Ingresá los m² (ej: 55 o 8,49)";
+  inp.setAttribute("inputmode", porPaq ? "numeric" : "decimal");
+}
+
 function sel(el, key){
   colorKey = key;
   document.querySelectorAll('.color-card').forEach(e=>e.classList.remove('selected'));
@@ -444,11 +466,20 @@ function teselas(tonos, semilla){
 }
 
 function calc(){
-  const m2 = Math.ceil(parseFloat(document.getElementById("m2Input").value));
+  const porPaquetes = document.getElementById("porPaquetes").checked;
+  const entrada = leerNumero(document.getElementById("m2Input").value);
 
-  if(!m2 || m2<=0) return alert("Ingresá m² válidos");
+  if(!entrada || entrada<=0) return alert(porPaquetes ? "Ingresá una cantidad de paquetes válida" : "Ingresá m² válidos");
+
+  // Por paquetes: siempre paquetes enteros. Si no, m² con hasta 2 decimales.
+  const paquetes = porPaquetes ? Math.ceil(entrada) : 0;
+  const m2 = Math.round((porPaquetes ? paquetes*M2_POR_PAQUETE : entrada)*100)/100;
+  if(!(m2 > 0)) return alert("Ingresá m² válidos");
+  const m2txt = num(m2); // con coma, para mostrar
+  const textoPaquetes = porPaquetes ? `${paquetes} ${paquetes === 1 ? "paquete" : "paquetes"}` : "";
 
   const soloVenecitas = document.getElementById("soloVenecitas").checked;
+  const enBultos = document.getElementById("envioBultos").checked;
 
   const montoEnvio = parseFloat(document.getElementById("montoEnvio").value) || 0;
   const incluirEnvio = document.getElementById("incluirEnvio").checked && montoEnvio > 0;
@@ -516,7 +547,7 @@ function calc(){
   const etiquetaOff = tipoDescuento === "porcentaje" ? `${num(valorDescuentoInput)}% OFF` : "DESCUENTO";
   let notaTotal;
   if(aplicaDescuento) notaTotal = `Ahorrás $${f(descT)}${incluirEnvio ? " · envío incluido" : ""}`;
-  else notaTotal = incluirEnvio ? "Envío a domicilio incluido" : "El mejor precio, en un solo pago";
+  else notaTotal = incluirEnvio ? (enBultos ? "Envío de los bultos incluido" : "Envío a domicilio incluido") : "El mejor precio, en un solo pago";
   const piePie = aplicaDescuento
     ? (tipoDescuento === "porcentaje" ? `Todas las opciones incluyen el ${num(valorDescuentoInput)}% de descuento` : "Todas las opciones incluyen el descuento")
     : "Cotizado en neobind.com/cotizador";
@@ -553,12 +584,12 @@ function calc(){
   }
 
   // 📦 Qué incluye
-  const filas = [[`${m2} m²`, "Venecitas Neobind", false]];
+  const filas = [[`${m2txt} m²`, `Venecitas Neobind${porPaquetes ? ` <span class="f-gris">· ${textoPaquetes}</span>` : ""}`, false]];
   if(!soloVenecitas){
     filas.push([bolsas(cem), `Adhesivo Cemenpox <span class="f-gris">· 25 kg</span>`, false]);
     filas.push([bolsas(jun), `Cemento blanco para juntas <span class="f-gris">· 25 kg</span>`, false]);
   }
-  if(incluirEnvio) filas.push(["Incluido", "Envío del pallet a tu domicilio", true]);
+  if(incluirEnvio) filas.push(["Incluido", enBultos ? "Envío de los bultos a tu domicilio o a la agencia de expreso más cercana" : "Envío del pallet a tu domicilio", true]);
 
   const tonos = color ? color.tonos : TONOS_TODOS;
   const semilla = colorKey ? (ORDEN_COLORES.indexOf(colorKey)+1)*7 : 13;
@@ -577,7 +608,7 @@ function calc(){
 
     <div class="f-titulo">
       <div class="f-serif">Tu pileta</div>
-      <div class="f-m2">${m2} m²</div>
+      <div class="f-m2">${m2txt} m²</div>
     </div>
 
     <div class="f-total">
@@ -633,16 +664,16 @@ function calc(){
   </div>`;
 
   // 💬 Texto para WhatsApp
-  const lineasIncluye = [`• ${m2} m² de venecitas Neobind`];
+  const lineasIncluye = [`• ${m2txt} m² de venecitas Neobind${porPaquetes ? ` (${textoPaquetes})` : ""}`];
   if(!soloVenecitas){
     lineasIncluye.push(`• ${bolsas(cem)} de adhesivo Cemenpox (25 kg)`);
     lineasIncluye.push(`• ${bolsas(jun)} de cemento blanco para juntas (25 kg)`);
   }
-  if(incluirEnvio) lineasIncluye.push("• Envío del pallet a tu domicilio");
+  if(incluirEnvio) lineasIncluye.push(enBultos ? "• Envío de los bultos a tu domicilio o a la agencia de expreso más cercana" : "• Envío del pallet a tu domicilio");
 
   whatsappText =
 `*Presupuesto Neobind*
-Tu pileta: *${m2} m²* · ${color ? color.nombre : "color a definir"}
+Tu pileta: *${m2txt} m²* · ${color ? color.nombre : "color a definir"}
 
 *Total por transferencia: $${f(totTfinal)}*
 ${aplicaDescuento ? `~$${f(totT)}~ ${etiquetaOff} · ahorrás $${f(descT)}\n` : ""}
@@ -655,7 +686,7 @@ ${lineasIncluye.join("\n")}
 _Válido hasta el ${fechaVence}._${aplicaDescuento ? `\n_${piePie}._` : ""}
 neobind.com/cotizador`;
 
-  nombreArchivo = `presupuesto-neobind-${m2}m2${colorKey ? "-" + colorKey : ""}.png`;
+  nombreArchivo = `presupuesto-neobind-${m2txt.replace(",", "-")}m2${colorKey ? "-" + colorKey : ""}.png`;
 
   const out = document.getElementById("budget");
   out.style.display = "block";
@@ -674,7 +705,7 @@ neobind.com/cotizador`;
   document.getElementById("downloadImg").onclick = descargarImagen;
 
   document.getElementById("wa").onclick = ()=>{
-    const msg = `Hola! Quiero avanzar con ${m2} m²${color ? ` en color ${color.nombre}` : ""}`;
+    const msg = `Hola! Quiero avanzar con ${m2txt} m²${color ? ` en color ${color.nombre}` : ""}`;
     const url = color
       ? `https://wa.me/p/${color.productId}/${WHATSAPP}?text=${encodeURIComponent(msg)}`
       : `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
