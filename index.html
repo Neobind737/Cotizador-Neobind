@@ -362,7 +362,7 @@ button {
   Cotizar solo Venecitas (sin materiales de instalación)
 </label>
 
-<label style="display:flex; align-items:center; gap:8px; font-size:14px; margin:12px 0; cursor:pointer;">
+<label id="panelBultos" style="display:none; align-items:center; gap:8px; font-size:14px; margin:12px 0; cursor:pointer;">
   <input type="checkbox" id="envioBultos" style="width:auto;">
   Cotizar bultos y no pallet (cambia el texto del envío)
 </label>
@@ -431,6 +431,7 @@ let nombreArchivo = "";
 
 if(new URLSearchParams(window.location.search).get("admin") === "1"){
   document.getElementById("panelAdmin").style.display = "block";
+  document.getElementById("panelBultos").style.display = "flex";
 }
 
 const M2_POR_PAQUETE = 2.83; // m² que trae cada paquete de venecitas
