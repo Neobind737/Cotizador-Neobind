@@ -380,7 +380,6 @@ button {
     <option value="">Elegí tu provincia…</option>
   </select>
   <div id="msgEnvio" style="display:none; font-size:14px; line-height:1.4; margin-bottom:6px;"></div>
-  <a href="#" id="linkProvincia" style="font-size:13px; color:#0f6e7a;">No sé mi código postal, prefiero elegir mi provincia</a>
 </div>
 
 <div id="panelAdmin" style="display:none; background:#fff7e6; border:1px solid #f0c36d; border-radius:12px; padding:14px; margin:12px 0;">
@@ -471,9 +470,9 @@ function mostrarMsgEnvio(html, ok){
 function mensajeExito(d){
   return `✅ <b>¡Genial! Podemos enviarte todo a tu domicilio en ${textoDestino(d)}.</b><br><span style="font-size:12px; color:#666;">Si tu zona no tiene reparto a domicilio, te avisamos.</span>`;
 }
+// Solo como último recurso: si no cargó la lista de códigos postales, se elige la provincia.
 function mostrarProvincias(){
   document.getElementById("provinciaEnvio").style.display = "block";
-  document.getElementById("linkProvincia").style.display = "none";
 }
 
 function buscarCP(){
@@ -483,18 +482,14 @@ function buscarCP(){
   document.getElementById("provinciaEnvio").value = "";
   mostrarMsgEnvio("", true);
   const m = document.getElementById("cpEnvio").value.match(/\d{4}/);
-  if(!m){
-    if(document.getElementById("cpEnvio").value.trim() === "") document.getElementById("provinciaEnvio").style.display = "none", document.getElementById("linkProvincia").style.display = "inline";
-    return;
-  }
+  if(!m) return;
   if(typeof CP_AR === "undefined"){
     mostrarProvincias();
     return mostrarMsgEnvio("No pudimos cargar la lista de códigos postales. Elegí tu provincia para incluir el envío.", false);
   }
   const lista = CP_AR[m[0]];
   if(!lista){
-    mostrarProvincias();
-    return mostrarMsgEnvio("No encontramos ese código postal. Elegí tu provincia para incluir el envío.", false);
+    return mostrarMsgEnvio("No encontramos ese código postal. Probá escribiendo el nombre de tu localidad acá abajo.", false);
   }
   document.getElementById("provinciaEnvio").style.display = "none";
   const items = lista.map(x => { const [nom, idx] = x.split("|"); return { nom, prov: CP_PROVINCIAS[+idx] }; });
@@ -553,7 +548,7 @@ function buscarLocalidad(){
     .slice(0, 8);
   if(!hallados.length){
     caja.style.display = "block";
-    caja.innerHTML = '<div style="padding:12px 14px; font-size:14px; color:#8a5a00;">No encontramos esa localidad. Probá con tu código postal o elegí tu provincia.</div>';
+    caja.innerHTML = '<div style="padding:12px 14px; font-size:14px; color:#8a5a00;">No encontramos esa localidad. Probá con otra forma de escribirla o con tu código postal.</div>';
     return;
   }
   window.__resultadosLoc = hallados.map(h => h.e);
@@ -578,7 +573,6 @@ document.getElementById("cpEnvio").addEventListener("input", () => {
   document.getElementById("resultadosLoc").style.display = "none";
   buscarCP();
 });
-document.getElementById("linkProvincia").addEventListener("click", e => { e.preventDefault(); mostrarProvincias(); });
 document.getElementById("provinciaEnvio").addEventListener("change", e => {
   const v = e.target.value;
   document.getElementById("localidadEnvio").style.display = "none";
